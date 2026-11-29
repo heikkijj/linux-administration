@@ -30,6 +30,36 @@ directory has mode 750. Do not commit the file or its values. Create
 `/opt/viikko5/releases` for the deployment account. Configure Ollama and
 Gunicorn to listen on loopback.
 
+For a **fresh** installation, after checking that these names and paths do
+not already exist, an administrator can use the following on the server
+from the repository root. Keep the same shell open for the database setup.
+Stop on any error and inspect the partially created resources before retrying.
+
+```sh
+sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin viikko5
+sudo install -d -o root -g viikko5 -m 750 /etc/viikko5
+DB_PASSWORD=$(openssl rand -hex 32)
+FLASK_SECRET=$(openssl rand -hex 32)
+sudo install -o root -g viikko5 -m 640 /dev/null /etc/viikko5/app.env
+{
+  printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
+  printf 'FLASK_SECRET=%s\n' "$FLASK_SECRET"
+  printf '%s\n' 'OLLAMA_MODEL=qwen2.5:0.5b'
+} | sudo tee /etc/viikko5/app.env >/dev/null
+sudo mariadb < viikko5-app/schema.sql
+sudo mariadb <<SQL
+CREATE USER 'viikko5_app'@'localhost' IDENTIFIED BY '${DB_PASSWORD}';
+GRANT SELECT, INSERT ON viikko5_chat.* TO 'viikko5_app'@'localhost';
+SQL
+unset DB_PASSWORD FLASK_SECRET
+sudo install -d -o ubuntu -g ubuntu -m 755 /opt/viikko5 /opt/viikko5/releases
+```
+
+`schema.sql` creates the database and table; do not rerun it on an existing
+deployment. The database password above is generated locally and must match
+the one stored in `app.env`. Review the deployment account if it is not
+`ubuntu`. The deploy script creates `release.env` with the commit SHA.
+
 Add `include /etc/nginx/snippets/viikko5.conf;` inside the existing site's
 server block, without replacing the site. Create an empty snippet first,
 test with `sudo nginx -t`, and reload only on success. A deployment installs
