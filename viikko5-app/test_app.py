@@ -78,3 +78,7 @@ def test_incomplete_stream_is_not_saved_as_answer(monkeypatch):
     events = [json.loads(line) for line in response.get_data(as_text=True).splitlines()]
     assert events[-1]["type"] == "error"
     assert [entry[1] for entry in saved] == ["user"]
+
+
+def test_intentional_failure_demo():
+    assert chat_app.app.test_client().get('/viikko5/health').get_json()['sha'] == 'wrong-sha'
