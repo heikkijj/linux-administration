@@ -31,10 +31,17 @@
         as repository secrets, alongside the host and username.</p>
     <p>The Actions key logs in as <code>ubuntu</code>, which has passwordless sudo:
         compromise of the key or a privileged workflow can therefore compromise the server.
-        GitHub-hosted runners use changing addresses; allowing their SSH access increases
-        attack surface. Review the cPouta security group and restrict access where practical.
-        SSH is also exposed for administration; MariaDB listens on all IPv4 interfaces,
-        so its cPouta firewall must restrict port 3306.</p>
+        GitHub-hosted runners use changing addresses. The user-provided cPouta
+        <code>default</code> security group rules allow inbound IPv4 TCP ports 22 and 80
+        from <code>0.0.0.0/0</code>, making SSH reachable by any IPv4 address.
+        This enables runner access but increases the SSH attack surface.</p>
+    <p>The listed group also allows inbound IPv4 and IPv6 traffic from the
+        <code>default</code> security group and outbound IPv4 and IPv6 traffic to
+        all addresses. MariaDB listens on all IPv4 interfaces. No separate public
+        port 3306 ingress rule appears in the supplied list, but machines in the
+        allowed security group may reach it. Other attached groups or port-level
+        rules could also grant access; verify the complete configuration before
+        assuming that external access is blocked.</p>
     <p>Server A's binary log filter lists only <code>portfilio_db</code>, not
         <code>viikko5_chat</code>. The chat database is intended to remain on A
         because B is a read-only replica. Actual replication of the new database
