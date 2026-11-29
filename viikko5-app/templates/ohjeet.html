@@ -42,11 +42,14 @@
         allowed security group may reach it. Other attached groups or port-level
         rules could also grant access; verify the complete configuration before
         assuming that external access is blocked.</p>
-    <p>Server A's binary log filter lists only <code>portfilio_db</code>, not
-        <code>viikko5_chat</code>. The chat database is intended to remain on A
-        because B is a read-only replica. Actual replication of the new database
-        to B was not separately verified; cross-database statements under MIXED
-        logging can affect filtering. No B configuration was changed.</p>
+    <p>The chat database is not replicated to Server B: Server A's binary log
+        filter lists only <code>portfilio_db</code>, not <code>viikko5_chat</code>.
+        On 29 November 2026 a read-only check on B found no database named
+        <code>viikko5_chat</code>, and B reported <code>read_only=1</code>.
+        The chat writes to A; B is a read-only replica. Cross-database statements
+        under MIXED logging can affect filtering, so the filter needs care if
+        future applications change how databases are accessed. No B configuration
+        was changed.</p>
 </section>
 <section>
     <h2>Deployment pipeline</h2>
