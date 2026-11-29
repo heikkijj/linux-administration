@@ -85,7 +85,8 @@ Filesystem      Size  Used Avail Use% Mounted on
         <li>The public chat and documentation returned HTTP 200. A chat API request
             returned a model reply and a completed stream; the same cookie retrieved
             both messages and a fresh cookie jar returned an empty history.
-            A separate browser reload and private-window test is still needed.</li>
+            The user confirmed that the conversation stayed visible after a browser
+            reload. A separate private-window test is still needed.</li>
         <li>From the tested external connection, TCP ports 18085 and 11434 timed out;
             server listeners were bound to 127.0.0.1. Port 3306 also timed out from
             that connection, but this alone does not prove all firewall rules.</li>
