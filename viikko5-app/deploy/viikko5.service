@@ -1,0 +1,17 @@
+[Unit]
+Description=Week 5 local LLM chat
+After=network.target mariadb.service ollama.service
+Wants=mariadb.service ollama.service
+
+[Service]
+User=viikko5
+Group=viikko5
+WorkingDirectory=/opt/viikko5/current
+EnvironmentFile=/etc/viikko5/app.env
+EnvironmentFile=/etc/viikko5/release.env
+ExecStart=/opt/viikko5/current/.venv/bin/gunicorn --workers 1 --threads 4 --timeout 240 --bind 127.0.0.1:18085 app:app
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

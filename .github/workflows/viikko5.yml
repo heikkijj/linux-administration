@@ -1,0 +1,65 @@
+name: Week 5 CI and deployment
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r viikko5-app/requirements.txt
+      - run: python -m ruff check --select E9,F63,F7,F82 viikko5-app
+      - run: python -m pytest -q viikko5-app/test_app.py
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: viikko5-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.CPOUTA_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.CPOUTA_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Copy and deploy tested revision
+        env:
+          HOST: ${{ secrets.CPOUTA_HOST }}
+          USER: ${{ secrets.CPOUTA_USER }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" \
+            "mkdir -p /opt/viikko5/releases/$SHA"
+          rsync -az -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes' \
+            viikko5-app/ "$USER@$HOST:/opt/viikko5/releases/$SHA/"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" \
+            "bash /opt/viikko5/releases/$SHA/deploy/deploy.sh '$SHA'"
+      - name: Verify the public endpoint
+        env:
+          HOST: ${{ secrets.CPOUTA_HOST }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          curl --fail --silent --show-error "http://$HOST/viikko5/health" |
+            python -c 'import json,sys; actual=json.load(sys.stdin)["sha"]; expected=sys.argv[1]; print("Running:", actual); sys.exit(0 if actual == expected else 1)' "$SHA"

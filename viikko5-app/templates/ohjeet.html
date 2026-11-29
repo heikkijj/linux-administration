@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Week 5 documentation{% endblock %}
+{% block content %}
+<header>
+    <h1>Week 5: Local Chat &amp; CI/CD</h1>
+    <p>Implementation notes and verification results for Server A.</p>
+</header>
+<section>
+    <h2>Overview</h2>
+    <p><a href="/viikko5/">Open the chat</a> ·
+        <a href="https://github.com/heikkijj/linux-administration">View the repository</a></p>
+    <p>Planned request path: browser → Nginx → Flask/Gunicorn → local Ollama and MariaDB.</p>
+    <p>The installation, deployment and tests still need to be completed and documented.</p>
+</section>
+<section>
+    <h2>Server, database and security</h2>
+    <p>On 29 November 2026, Server A's binary log filter listed the existing
+        <code>portfilio_db</code> database. Its log format was <code>MIXED</code>.
+        Verify the new chat database's actual replication behavior after setup;
+        cross-database statements can affect filtering.</p>
+    <p>The existing portfolio backup targets <code>/home/ubuntu/portfolio</code>.
+        Record the chat's database, service user, file ownership, permissions,
+        secret locations and SSH security choices here after setup. Never publish secrets.</p>
+</section>
+<section>
+    <h2>Deployment pipeline</h2>
+    <p>Document pull-request and push tests, the main-branch deployment,
+        Nginx integration and the running commit SHA verification here.</p>
+</section>
+<section>
+    <h2>Model and server resources</h2>
+    <p>Record the chosen model, measured memory and disk usage, and any resource changes here.</p>
+</section>
+<section>
+    <h2>Verification and lessons learned</h2>
+    <p>Add the required test results, workflow links, sanitized command output,
+        and one problem solved or lesson learned after completing the work.</p>
+</section>
+{% endblock %}

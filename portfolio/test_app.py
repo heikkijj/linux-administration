@@ -63,6 +63,14 @@ class CounterTests(unittest.TestCase):
         self.assertIn('binlog_do_db = portfilio_db', cards)
         self.assertIn('coordinates recorded in that dump', cards)
 
+    @patch('app.record_visit')
+    def test_home_links_to_week5_on_server_a(self, record_visit):
+        response = app.app.test_client().get('/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'href="http://193.166.24.18/viikko5/"', response.data)
+        record_visit.assert_called_once()
+
     @patch('app.pymysql.connect')
     def test_missing_counter_row_fails_explicitly(self, connect):
         connection = connect.return_value

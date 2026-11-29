@@ -26,6 +26,13 @@ The website archive does not contain the live MariaDB database or private
 system-level configuration. Replication keeps B up to date but is not a
 historical database backup: unwanted changes can also be replicated.
 
+## Week 5 in progress
+
+The Week 5 navigation links point to Server A at `/viikko5/`. The chat and
+documentation page templates are in [viikko5-app/templates](../viikko5-app/templates/);
+the application and deployment still need to be set up before those links work.
+Week 5 is separate from the existing portfolio service and database replica.
+
 ## Repository guide
 
 | File | Contents |

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Week 5 chat{% endblock %}
+{% block content %}
+<header>
+    <h1>Week 5: Local LLM Chat</h1>
+    <p>Chat with a language model running on Server A.</p>
+</header>
+<section aria-labelledby="chat-title">
+    <h2 id="chat-title">Conversation</h2>
+    <p>Do not enter personal information or secrets.</p>
+    <div id="history" aria-label="Conversation history"></div>
+    <form id="form">
+        <label for="message">Message</label>
+        <input id="message" maxlength="4000" required>
+        <button id="send" disabled>Send</button>
+    </form>
+    <p id="status" role="status">Loading conversation…</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const historyBox = document.getElementById("history");
+const statusBox = document.getElementById("status");
+const form = document.getElementById("form");
+const input = document.getElementById("message");
+const button = document.getElementById("send");
+
+function addMessage(role, text) {
+    const message = document.createElement("p");
+    message.className = "message";
+    message.textContent = role + ": " + text;
+    historyBox.appendChild(message);
+    return message;
+}
+
+async function loadHistory() {
+    const response = await fetch("/viikko5/api/history");
+    if (!response.ok) throw new Error("Could not load the conversation. Reload the page to retry.");
+    for (const item of await response.json()) addMessage(item.role, item.content);
+    statusBox.textContent = "";
+    button.disabled = false;
+}
+
+form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || button.disabled) return;
+    button.disabled = true;
+    statusBox.textContent = "Waiting for a response…";
+    try {
+        const response = await fetch("/viikko5/api/chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({message: text})
+        });
+        if (!response.ok || !response.body) throw new Error("Could not send the message. Reload to check the conversation.");
+        addMessage("user", text);
+        input.value = "";
+        const answer = addMessage("assistant", "");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let pending = "";
+        let result = "";
+        let complete = false;
+        while (true) {
+            const {value, done} = await reader.read();
+            pending += decoder.decode(value, {stream: !done});
+            const lines = pending.split("\n");
+            pending = lines.pop();
+            for (const line of lines) {
+                if (!line) continue;
+                const item = JSON.parse(line);
+                if (item.type === "delta") {
+                    result += item.text;
+                    answer.textContent = "assistant: " + result;
+                } else if (item.type === "error") {
+                    throw new Error(item.message);
+                } else if (item.type === "done") {
+                    complete = true;
+                }
+            }
+            if (done) break;
+        }
+        if (!complete || pending.trim()) throw new Error("The response was interrupted.");
+        statusBox.textContent = "";
+    } catch (error) {
+        statusBox.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+});
+
+loadHistory().catch((error) => { statusBox.textContent = error.message; });
+</script>
+{% endblock %}
