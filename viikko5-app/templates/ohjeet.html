@@ -4,37 +4,165 @@
 {% block content %}
 <header>
     <h1>Week 5: Local Chat &amp; CI/CD</h1>
-    <p>Implementation notes and verification results for Server A.</p>
+    <p>Implementation and verification results for Server A.</p>
 </header>
 <section>
     <h2>Overview</h2>
     <p><a href="/viikko5/">Open the chat</a> ·
-        <a href="https://github.com/heikkijj/linux-administration">View the repository</a></p>
-    <p>Planned request path: browser → Nginx → Flask/Gunicorn → local Ollama and MariaDB.</p>
-    <p>The installation, deployment and tests still need to be completed and documented.</p>
+        <a href="https://github.com/heikkijj/linux-administration">View the repository</a> ·
+        <a href="/viikko5/health">Running commit SHA</a></p>
+    <p>Browser → Nginx → Flask/Gunicorn → local Ollama and MariaDB.
+        The signed session cookie identifies each conversation; it is not user authentication.</p>
+    <p>The site uses HTTP, not HTTPS. Traffic and session cookies are not encrypted;
+        do not enter personal information or secrets.</p>
 </section>
 <section>
     <h2>Server, database and security</h2>
-    <p>On 29 November 2026, Server A's binary log filter listed the existing
-        <code>portfilio_db</code> database. Its log format was <code>MIXED</code>.
-        Verify the new chat database's actual replication behavior after setup;
-        cross-database statements can affect filtering.</p>
-    <p>The existing portfolio backup targets <code>/home/ubuntu/portfolio</code>.
-        Record the chat's database, service user, file ownership, permissions,
-        secret locations and SSH security choices here after setup. Never publish secrets.</p>
+    <p>The application runs as the non-login Linux user and group <code>viikko5</code>.
+        The MariaDB database is <code>viikko5_chat</code>; its user
+        <code>viikko5_app@localhost</code> has SELECT and INSERT privileges only.
+        The server creates the schema separately.</p>
+    <p>Releases under <code>/opt/viikko5/releases</code> and the
+        <code>current</code> symlink are owned by <code>ubuntu</code>.
+        The directory <code>/etc/viikko5</code> is root:viikko5 mode 750;
+        <code>app.env</code> and <code>release.env</code> are root:viikko5 mode 640.
+        Database and Flask secrets remain in <code>app.env</code> on the server.
+        GitHub Actions stores the separate deploy private key and pinned host key
+        as repository secrets, alongside the host and username.</p>
+    <p>The Actions key logs in as <code>ubuntu</code>, which has passwordless sudo:
+        compromise of the key or a privileged workflow can therefore compromise the server.
+        GitHub-hosted runners use changing addresses; allowing their SSH access increases
+        attack surface. Review the cPouta security group and restrict access where practical.
+        SSH is also exposed for administration; MariaDB listens on all IPv4 interfaces,
+        so its cPouta firewall must restrict port 3306.</p>
+    <p>Server A's binary log filter lists only <code>portfilio_db</code>, not
+        <code>viikko5_chat</code>. The chat database is intended to remain on A
+        because B is a read-only replica. Actual replication of the new database
+        to B was not separately verified; cross-database statements under MIXED
+        logging can affect filtering. No B configuration was changed.</p>
 </section>
 <section>
     <h2>Deployment pipeline</h2>
-    <p>Document pull-request and push tests, the main-branch deployment,
-        Nginx integration and the running commit SHA verification here.</p>
+    <p>Every push and pull request runs Ruff and pytest with mocked model and database.
+        A successful push to <code>main</code> copies the tested revision over SSH,
+        installs dependencies and the repository's systemd unit and Nginx snippet,
+        tests Nginx, reloads it and restarts only <code>viikko5.service</code>.
+        Local and public health checks compare the running process's SHA with the
+        GitHub commit SHA. A failing test skips deployment.</p>
+    <p>The existing Nginx site was preserved: a single
+        <code>include /etc/nginx/snippets/viikko5.conf;</code> was added to its
+        server block. The snippet routes only <code>/viikko5/</code> to loopback
+        port 18085. An existing site backup was made before the change.</p>
+    <p>Deployments are serialized using a GitHub Actions concurrency queue.
+        The queue has a finite capacity and arrival order can differ from push order;
+        wait for one deployment to finish before pushing the next in this exercise.</p>
 </section>
 <section>
     <h2>Model and server resources</h2>
-    <p>Record the chosen model, measured memory and disk usage, and any resource changes here.</p>
+    <p><code>qwen2.5:0.5b</code> is a small CPU-only model (397 MB on disk,
+        486 MB loaded). It answered the English test; Finnish quality was poor.
+        No swap or instance resize was added.</p>
+    <pre>ollama list
+NAME            ID              SIZE
+qwen2.5:0.5b    a8b0c5157701    397 MB
+
+ollama ps
+NAME            ID              SIZE      PROCESSOR    CONTEXT    RUNNER
+qwen2.5:0.5b    a8b0c5157701    486 MB    100% CPU     4096       llamacpp
+
+free -h (model loaded, 29 November 2026)
+               total        used        free      shared  buff/cache   available
+Mem:           7.6Gi       1.1Gi       5.8Gi       4.0Mi       960Mi       6.5Gi
+Swap:             0B          0B          0B
+
+df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        77G   11G   67G  14% /</pre>
 </section>
 <section>
     <h2>Verification and lessons learned</h2>
-    <p>Add the required test results, workflow links, sanitized command output,
-        and one problem solved or lesson learned after completing the work.</p>
+    <ul>
+        <li>The public chat and documentation returned HTTP 200. A chat API request
+            returned a model reply and a completed stream; the same cookie retrieved
+            both messages and a fresh cookie jar returned an empty history.
+            A separate browser reload and private-window test is still needed.</li>
+        <li>From the tested external connection, TCP ports 18085 and 11434 timed out;
+            server listeners were bound to 127.0.0.1. Port 3306 also timed out from
+            that connection, but this alone does not prove all firewall rules.</li>
+        <li>Successful main deployments:
+            <a href="https://github.com/heikkijj/linux-administration/actions/runs/46273121045">075c054</a> and
+            <a href="https://github.com/heikkijj/linux-administration/actions/runs/46273566419">dc56a44</a>.
+            Each health response matched its commit SHA.</li>
+        <li><a href="https://github.com/heikkijj/linux-administration/actions/runs/46273456395">The deliberately failing test run</a>
+            skipped deployment; health still reported 075c054. The failing test was then reverted.</li>
+        <li>After reboot on 29 November 2026, Ollama, the chat, MariaDB,
+            Nginx and the portfolio were active. A new chat API request received a reply;
+            the public health endpoint still reported dc56a44.</li>
+        <li>After reboot, the portfolio home, Week 1, 2, 3 and
+            <code>/viikko4/</code> on A returned HTTP 200.</li>
+    </ul>
+    <p>Lesson: a small model can fit comfortably in memory but still give poor
+        Finnish responses. Testing an English prompt helped distinguish model quality
+        from an installation failure.</p>
+</section>
+<section>
+    <h2>Server evidence</h2>
+    <p>Outputs below are snapshots from 29 November 2026; secrets and the authentication
+        hash in SHOW GRANTS have been omitted. The application uses a TCP port, not a socket.</p>
+    <pre>systemctl status viikko5 --no-pager -l
+● viikko5.service - Week 5 local LLM chat
+     Loaded: loaded (/etc/systemd/system/viikko5.service; enabled; preset: enabled)
+     Active: active (running) since Sun 2026-11-29 14:42:26 UTC; 40s ago
+ Invocation: 152277b583314996b4223b3a1afe7a32
+   Main PID: 1341 (gunicorn)
+      Tasks: 3 (limit: 7955)
+     Memory: 49.1M (peak: 49.3M)
+        CPU: 535ms
+     CGroup: /system.slice/viikko5.service
+             ├─1341 /opt/viikko5/releases/dc56a44977f461fdca08cb056c345139271f4753/.venv/bin/python /opt/viikko5/current/.venv/bin/gunicorn --workers 1 --threads 4 --timeout 240 --bind 127.0.0.1:18085 app:app
+             └─1360 /opt/viikko5/releases/dc56a44977f461fdca08cb056c345139271f4753/.venv/bin/python /opt/viikko5/current/.venv/bin/gunicorn --workers 1 --threads 4 --timeout 240 --bind 127.0.0.1:18085 app:app
+
+Nov 29 14:42:26 linux-course systemd[1]: Started viikko5.service - Week 5 local LLM chat.
+Nov 29 14:42:27 linux-course gunicorn[1341]: [2026-11-29 14:42:27 +0000] [1341] [INFO] Starting gunicorn 23.0.0
+Nov 29 14:42:27 linux-course gunicorn[1341]: [2026-11-29 14:42:27 +0000] [1341] [INFO] Listening at: http://127.0.0.1:18085 (1341)
+Nov 29 14:42:27 linux-course gunicorn[1341]: [2026-11-29 14:42:27 +0000] [1341] [INFO] Using worker: gthread
+Nov 29 14:42:27 linux-course gunicorn[1360]: [2026-11-29 14:42:27 +0000] [1360] [INFO] Booting worker with pid: 1360
+
+systemctl show viikko5 -p User -p Group
+User=viikko5
+Group=viikko5
+
+ls -ld /opt/viikko5 /opt/viikko5/current /etc/viikko5 /etc/viikko5/app.env
+drwxr-x--- 2 root   viikko5 4096 Nov 29 14:30 /etc/viikko5
+-rw-r----- 1 root   viikko5  181 Nov 29 13:32 /etc/viikko5/app.env
+drwxr-xr-x 3 ubuntu ubuntu  4096 Nov 29 14:34 /opt/viikko5
+lrwxrwxrwx 1 ubuntu ubuntu    62 Nov 29 14:34 /opt/viikko5/current -> /opt/viikko5/releases/dc56a44977f461fdca08cb056c345139271f4753
+
+ls -l /opt/viikko5/current/
+total 24
+-rw-r--r-- 1 ubuntu ubuntu 4033 Nov 29 14:34 app.py
+drwxr-xr-x 2 ubuntu ubuntu 4096 Nov 29 14:34 deploy
+-rw-r--r-- 1 ubuntu ubuntu   91 Nov 29 14:34 requirements.txt
+-rw-r--r-- 1 ubuntu ubuntu  665 Nov 29 14:34 schema.sql
+drwxr-xr-x 2 ubuntu ubuntu 4096 Nov 29 14:34 templates
+-rw-r--r-- 1 ubuntu ubuntu 3053 Nov 29 14:34 test_app.py
+
+SHOW GRANTS FOR 'viikko5_app'@'localhost';
+[USAGE line containing authentication hash omitted]
+GRANT SELECT, INSERT ON `viikko5_chat`.* TO `viikko5_app`@`localhost`
+
+sudo ss -ltnp
+State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+LISTEN 0      4096       127.0.0.1:11434      0.0.0.0:*    users:(("ollama",pid=918,fd=4))
+LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=523,fd=19))
+LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=946,fd=3),("systemd",pid=1,fd=108))
+LISTEN 0      511          0.0.0.0:80         0.0.0.0:*    users:(("nginx",pid=1004,fd=5),("nginx",pid=1003,fd=5),("nginx",pid=1002,fd=5),("nginx",pid=1001,fd=5),("nginx",pid=999,fd=5))
+LISTEN 0      512        127.0.0.1:44403      0.0.0.0:*    users:(("llama-server",pid=1495,fd=3))
+LISTEN 0      2048       127.0.0.1:18085      0.0.0.0:*    users:(("gunicorn",pid=1360,fd=5),("gunicorn",pid=1341,fd=5))
+LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=523,fd=17))
+LISTEN 0      128        127.0.0.1:5000       0.0.0.0:*    users:(("python",pid=1335,fd=3))
+LISTEN 0      80           0.0.0.0:3306       0.0.0.0:*    users:(("mariadbd",pid=1076,fd=32))
+LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=946,fd=4),("systemd",pid=1,fd=109))
+LISTEN 0      511             [::]:80            [::]:*    users:(("nginx",pid=1004,fd=6),("nginx",pid=1003,fd=6),("nginx",pid=1002,fd=6),("nginx",pid=1001,fd=6),("nginx",pid=999,fd=6))</pre>
 </section>
 {% endblock %}
