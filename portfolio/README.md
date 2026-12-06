@@ -9,6 +9,7 @@ cPouta server (A) was cloned to create server B.
 - [Server A: Week 2 visitor counter](http://193.166.24.18/week2/)
 - [Server A: Week 3 report](http://193.166.24.18/week3/)
 - [Server B: Week 4 documentation and replica counter](http://195.148.20.142/week4/)
+- [Server A: Week 6 documentation](http://193.166.24.18/viikko6/)
 
 Loading the Week 2 page on A increments its MariaDB counter. MariaDB
 continuously replicates the change to B, where the Week 4 page reads the local
@@ -25,6 +26,10 @@ each run in `~/.local/state/portfolio-backup/backup.log`.
 The website archive does not contain the live MariaDB database or private
 system-level configuration. Replication keeps B up to date but is not a
 historical database backup: unwanted changes can also be replicated.
+The Week 6 static site under `/var/www/viikko6` is outside this archive.
+Its source is [viikko6-index.html](../viikko6-index.html), with the Week 6
+JPEG screenshots alongside it. Deploy the HTML as `index.html` and the images
+to `/var/www/viikko6`; Nginx serves the directory at `/viikko6/`.
 
 ## Week 5 in progress
 

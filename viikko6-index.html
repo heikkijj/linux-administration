@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Week 6 | My Linux Server Portfolio</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav aria-label="Main navigation">
+    <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/week1/">Week 1</a>
+        <a href="/week2/">Week 2</a>
+        <a href="/week3/">Week 3</a>
+        <a href="/week4/">Week 4</a>
+        <a href="http://193.166.24.18/viikko5/">Week 5</a>
+        <a href="/viikko6/">Week 6</a>
+    </div>
+</nav>
+
+<main>
+    <header>
+        <h1>Week 6: Docker and SearXNG</h1>
+        <p>Running a search engine in a Docker container.</p>
+    </header>
+
+    <section>
+        <h2>SearXNG</h2>
+        <p>The search engine runs in a Docker container behind Nginx.</p>
+        <p><a href="http://195.148.20.142/salainenhakukone/">Open the search engine</a></p>
+    </section>
+
+    <section>
+        <h2>Installation and setup</h2>
+
+        <h3>1. Connect and prepare the server</h3>
+        <p>Connected to Server B using an SSH private key:</p>
+        <pre><code>ssh -i "&lt;path-to-private-key&gt;" ubuntu@oma-avaimesi</code></pre>
+
+        <p>Updated packages, installed Docker and checked its status:</p>
+        <pre><code>sudo apt update &amp;&amp; sudo apt upgrade -y
+sudo apt install docker.io
+sudo systemctl is-active docker</code></pre>
+
+        <p>Checked the listening ports:</p>
+        <pre><code>sudo ss -lnt</code></pre>
+
+        <h3>2. Start SearXNG</h3>
+        <p>Downloaded the latest SearXNG image and started a container.
+        The port is accessible only locally; Docker volumes preserve its
+        configuration and data.</p>
+        <pre><code>sudo docker pull searxng/searxng:latest
+
+sudo docker run -d --name searxng \
+  --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -v searxng-config:/etc/searxng \
+  -v searxng-data:/var/cache/searxng \
+  searxng/searxng:latest</code></pre>
+
+        <p>Checked the container and its resource usage, then tested the
+        local web service. Press Ctrl+C to exit docker stats.</p>
+        <pre><code>sudo docker ps
+sudo docker stats
+curl -I http://127.0.0.1:8080/</code></pre>
+
+        <h3>3. Configure the reverse proxy</h3>
+        <p>Edited the Nginx configuration:</p>
+        <pre><code>sudo nano /etc/nginx/sites-available/default</code></pre>
+
+        <p>Added these locations to forward requests to the container:</p>
+        <pre><code>location = /salainenhakukone {
+    return 301 /salainenhakukone/;
+}
+
+location /salainenhakukone/ {
+    proxy_pass http://127.0.0.1:8080/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Script-Name /salainenhakukone;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}</code></pre>
+
+        <p>Tested the configuration and reloaded Nginx:</p>
+        <pre><code>sudo nginx -t
+sudo systemctl reload nginx</code></pre>
+
+        <p>The first configuration test failed because
+        <code>proxy_pass</code> had been written twice. After correcting
+        the typo, the test succeeded.</p>
+
+        <p>Finally, the search engine was opened and tested in a browser:
+        <a href="http://195.148.20.142/salainenhakukone/">Open SearXNG</a>.</p>
+    </section>
+
+    <section>
+        <h2>Part B: DNS, HTTPS and virtual hosts</h2>
+
+        <h3>1. Configure DNS</h3>
+        <p>Reserved the name srv009.dyn.oulu.net in the course list and
+        updated its DNS record to point to Server B. The password was
+        entered when prompted and is not included here.</p>
+        <pre><code>curl -4 -u srv009.dyn.oulu.net "https://dyn.dns.he.net/nic/update?hostname=srv009.dyn.oulu.net&amp;myip=195.148.20.142"
+getent ahostsv4 srv009.dyn.oulu.net</code></pre>
+
+        <h3>2. Install the wildcard certificate</h3>
+        <p>Restricted new file permissions, checked that the archive did
+        not already exist, and downloaded it:</p>
+        <pre><code>umask 077
+ls -l ~/dyn.oulu.net-wildcard-cert.tar.gz
+curl -fL https://tl.oamk.fi/cdos/dl/dyn.oulu.net-wildcard-cert.tar.gz -o ~/dyn.oulu.net-wildcard-cert.tar.gz</code></pre>
+
+        <p>Listed the archive contents, extracted them into a protected
+        directory and restricted access to the private key:</p>
+        <pre><code>tar -tzf ~/dyn.oulu.net-wildcard-cert.tar.gz
+sudo mkdir -m 700 /etc/nginx/dyn-oulu-tls
+sudo tar -xzf ~/dyn.oulu.net-wildcard-cert.tar.gz -C /etc/nginx/dyn-oulu-tls
+sudo chmod 600 /etc/nginx/dyn-oulu-tls/certs/dyn.oulu.net.key</code></pre>
+
+        <p>Checked the certificate's validity and covered names:</p>
+        <pre><code>sudo openssl x509 -in /etc/nginx/dyn-oulu-tls/certs/dyn.oulu.net.pem -noout -dates -ext subjectAltName</code></pre>
+
+        <h3>3. Create two websites</h3>
+        <p>Verified the CSC DNS name and created a separate document root
+        for each site:</p>
+        <pre><code>getent ahostsv4 fip-195-148-20-142.kaj.poutavm.fi
+sudo mkdir /var/www/srv009
+sudo mkdir /var/www/pouta
+sudo chmod 755 /var/www/srv009 /var/www/pouta</code></pre>
+
+        <p>Created a different HTML page in each directory and made both
+        readable by Nginx:</p>
+        <pre><code>sudo nano /var/www/srv009/index.html
+sudo nano /var/www/pouta/index.html
+sudo chmod 644 /var/www/srv009/index.html /var/www/pouta/index.html</code></pre>
+
+        <h3>4. Configure Nginx virtual hosts</h3>
+        <p>Checked that the configuration file did not already exist,
+        then created it:</p>
+        <pre><code>ls -l /etc/nginx/sites-available/viikko6-sites
+sudo nano /etc/nginx/sites-available/viikko6-sites</code></pre>
+
+        <p>The configuration directs the DNS names to different document
+        roots and enables HTTPS for srv009.dyn.oulu.net:</p>
+        <pre><code>server {
+    listen 80;
+    server_name srv009.dyn.oulu.net;
+    return 301 https://srv009.dyn.oulu.net$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name srv009.dyn.oulu.net;
+
+    ssl_certificate /etc/nginx/dyn-oulu-tls/certs/dyn.oulu.net.pem;
+    ssl_certificate_key /etc/nginx/dyn-oulu-tls/certs/dyn.oulu.net.key;
+
+    root /var/www/srv009;
+    index index.html;
+}
+
+server {
+    listen 80;
+    server_name fip-195-148-20-142.kaj.poutavm.fi;
+
+    root /var/www/pouta;
+    index index.html;
+}</code></pre>
+
+        <p>Enabled the configuration, tested it and reloaded Nginx:</p>
+        <pre><code>sudo ln -s /etc/nginx/sites-available/viikko6-sites /etc/nginx/sites-enabled/viikko6-sites
+sudo nginx -t
+sudo systemctl reload nginx</code></pre>
+
+        <h3>5. Test the sites and open the firewall</h3>
+        <p>Tested both virtual hosts locally on the server:</p>
+        <pre><code>curl --resolve srv009.dyn.oulu.net:443:127.0.0.1 https://srv009.dyn.oulu.net/
+curl -H "Host: fip-195-148-20-142.kaj.poutavm.fi" http://127.0.0.1/</code></pre>
+
+        <p>Added an inbound HTTPS rule to the CSC security group:
+        TCP port 443, source 0.0.0.0/0. Finally, tested both sites
+        in a browser:</p>
+        <ul>
+            <li><a href="https://srv009.dyn.oulu.net">HTTPS site</a></li>
+            <li><a href="http://fip-195-148-20-142.kaj.poutavm.fi">HTTP site</a></li>
+        </ul>
+    </section>
+
+    <section>
+        <h2>Screenshots</h2>
+        <div class="restart-gallery">
+            <figure>
+                <img src="konttikaynnissa.jpg" alt="Docker container running">
+                <figcaption>Running container: docker ps</figcaption>
+            </figure>
+            <figure>
+                <img src="resussienkaytto.jpg" alt="Docker container resource usage">
+                <figcaption>Resource usage: docker stats</figcaption>
+            </figure>
+            <figure>
+                <img src="hakukone%20k%C3%A4ynniss%C3%A4.jpg" alt="SearXNG search engine">
+                <figcaption>SearXNG running in the browser</figcaption>
+            </figure>
+        </div>
+    </section>
+</main>
+
+<footer>
+    <p>My Linux Server Portfolio</p>
+    <p><a href="https://github.com/heikkijj/linux-administration">Source code on GitHub</a></p>
+</footer>
+</body>
+</html>

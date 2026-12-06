@@ -71,6 +71,18 @@ class CounterTests(unittest.TestCase):
         self.assertIn(b'href="http://193.166.24.18/viikko5/"', response.data)
         record_visit.assert_called_once()
 
+    @patch('app.record_visit')
+    def test_week6_link_on_home_and_navigation(self, record_visit):
+        client = app.app.test_client()
+        home = client.get('/')
+        week1 = client.get('/week1/')
+        link = b'href="http://193.166.24.18/viikko6/"'
+
+        self.assertEqual(home.status_code, 200)
+        self.assertEqual(home.data.count(link), 2)
+        self.assertEqual(week1.status_code, 200)
+        self.assertIn(link, week1.data)
+
     @patch('app.pymysql.connect')
     def test_missing_counter_row_fails_explicitly(self, connect):
         connection = connect.return_value
